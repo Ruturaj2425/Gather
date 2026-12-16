@@ -1,0 +1,19 @@
+{
+  "name": "eth-project",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "node build.js && node test.js && node wallet.test.js",
+    "start": "node build.js && node server.js",
+    "build": "node build.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "ethers": "^6.17.0",
+    "hardhat": "^2.26.3",
+    "solc": "^0.8.28"
+  }
+}

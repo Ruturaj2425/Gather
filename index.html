@@ -1,0 +1,166 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gather · Savings circles</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <strong><svg class="brand" viewBox="0 0 48 48" aria-hidden="true">
+    <defs><path id="petal" d="M22 22H12a10 10 0 1 1 10-10Z"/></defs>
+    <use href="#petal" fill="#a89aff"/><use href="#petal" transform="rotate(90 24 24)" fill="#8ef3d6"/>
+    <use href="#petal" transform="rotate(180 24 24)" fill="#7864ff"/><use href="#petal" transform="rotate(270 24 24)" fill="#dcd4ff"/>
+  </svg>Gather</strong>
+  <span class="network">Sepolia testnet</span>
+  <button id="publicSettings">⚙ Settings</button>
+</header>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <div class="toolbar"><h2 id="settingsTitle">Settings</h2><button id="closeSettings" aria-label="Close settings">✕</button></div>
+  <small>WALLET SESSION</small>
+  <p id="sessionStatus">You’re signed out.</p>
+  <a id="receipt" hidden target="_blank" rel="noopener noreferrer">View latest transaction ↗</a>
+  <button id="settingsLogin" class="primary">Sign in with wallet →</button>
+  <button id="logout" hidden>Sign out</button>
+  <p>Signing out ends this Gather session. Your wallet stays connected to the browser. To switch accounts, select another account in your wallet before signing in again.</p>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle">
+  <h2 id="deleteTitle">Delete from My circles?</h2>
+  <code id="deleteAddress"></code>
+  <p>This removes the shortcut for your wallet on this browser only. The contract, funds, membership and payment deadlines stay unchanged.</p>
+  <p>Keep the address to reopen this circle later.</p>
+  <div class="walletActions"><button id="cancelDelete" autofocus>Cancel</button><button id="confirmDelete" class="danger">Delete circle</button></div>
+</dialog>
+<main>
+<p id="startupWarning" role="alert">Loading Gather… If this message stays visible, open <a href="http://127.0.0.1:3030/">the local app</a> with the server running, or reload the page.</p>
+<div id="welcome">
+  <aside>
+    <small>GROUP SAVINGS</small>
+    <h1>Save together.<br><em>Take turns.</em></h1>
+    <p>Each round lasts up to 30 days. A different member receives the pot each round.</p>
+    <svg viewBox="0 0 440 245" aria-hidden="true">
+      <defs>
+        <linearGradient id="rim"><stop stop-color="#ff9c45"/><stop offset=".3" stop-color="#ffe992"/><stop offset=".6" stop-color="#ffae45"/><stop offset="1" stop-color="#f58236"/></linearGradient>
+        <linearGradient id="face" x2="1" y2="1"><stop stop-color="#fff8bb"/><stop offset="1" stop-color="#ffb634"/></linearGradient>
+        <g id="coin"><path fill="url(#rim)" d="M-78 0v16a78 26 0 0 0 156 0V0Z"/><ellipse rx="78" ry="26" fill="url(#face)" stroke="#ffe796" stroke-width="2"/><ellipse rx="62" ry="19" fill="none" stroke="#faad47" stroke-width="2"/></g>
+        <path id="star" d="M0 -13Q1 -1 12 0Q1 1 0 13Q-1 1 -12 0Q-1 -1 0 -13" fill="#fff6be"/>
+      </defs>
+      <g fill="none" stroke="#bdbaff" stroke-width="1.5">
+        <ellipse cx="220" cy="130" rx="203" ry="66" transform="rotate(-14 220 130)"/>
+        <ellipse cx="220" cy="130" rx="176" ry="89" opacity=".42" transform="rotate(19 220 130)"/>
+      </g>
+      <ellipse cx="223" cy="205" rx="105" ry="18" fill="#27219b" opacity=".35"/>
+      <use href="#coin" x="227" y="161"/><use href="#coin" x="214" y="139"/><use href="#coin" x="224" y="117"/>
+      <g transform="translate(214 65) rotate(-20)">
+        <circle cy="5" r="55" fill="#f68730"/><circle r="54" fill="url(#face)" stroke="#fff2a7" stroke-width="3"/>
+        <circle r="43" fill="none" stroke="#ffb33d" stroke-width="3"/>
+        <path fill="#b96417" d="M0 -32L-19 1 0 12 19 1ZM0 17L-19 6 0 32 19 6Z"/>
+        <path fill="#e89720" d="M0 -32V12L19 1ZM0 17V32L19 6Z"/>
+      </g>
+      <path d="M24 180C42 247 391 162 416 92" fill="none" stroke="#e2e4ff" stroke-width="2"/>
+      <circle cx="89" cy="198" r="12" fill="#84eddf"/><circle cx="371" cy="61" r="9" fill="#ffadbf"/>
+      <use href="#star" x="90" y="77"/><use href="#star" x="324" y="109"/><use href="#star" x="353" y="197"/>
+    </svg>
+  </aside>
+  <section class="access">
+    <nav aria-label="Getting started">
+      <button id="signinTab" aria-pressed="true">Sign in</button><button id="guideTab" aria-pressed="false">How it works</button>
+    </nav>
+    <div id="signin">
+      <h2>Welcome to Gather</h2>
+      <p>Your wallet is your account. There’s no password to remember.</p>
+      <div class="steps">
+        <div><b>1</b>Choose your wallet account</div>
+        <div><b>2</b>Sign a free message to log in</div>
+      </div>
+      <button class="primary" id="login">Connect wallet →</button>
+      <p id="hint">Gather will ask to switch to Sepolia if needed.</p>
+      <details id="help"><summary>Need help connecting?</summary><p>Open this page in a browser with an Ethereum wallet enabled. Unlock the wallet, select your test account and return here. On mobile, use your wallet’s browser with a hosted copy of Gather.</p><button id="retry">Check again</button></details>
+    </div>
+    <div id="guide" hidden>
+      <h2>How a circle works</h2>
+      <p><strong>1. Form a group</strong><br>Create a circle or open one with the contract address your group shares.</p>
+      <p><strong>2. Contribute together</strong><br>Each member has up to 30 days to contribute the same amount of test ETH.</p>
+      <p><strong>3. Start the next round</strong><br>The last contribution pays the scheduled recipient. Any member can then start the next round. The circle ends after everyone receives one payout.</p>
+      <button id="start" class="primary">Go to sign in →</button>
+    </div>
+  </section>
+</div>
+<p id="status" role="status"></p>
+<div id="account" hidden>
+  <nav aria-label="Workspace">
+    <small>Dashboard</small>
+    <button id="circlesTab" aria-pressed="true"><span>◉</span> My circles</button><button id="openTab" aria-pressed="false"><span>↗</span> Open circle</button>
+    <button id="createTab" aria-pressed="false"><span>＋</span> Create circle</button><button id="walletTab" aria-pressed="false"><span>▣</span> Wallet</button>
+    <button id="settingsTab" aria-haspopup="dialog"><span>⚙</span> Settings</button>
+  </nav>
+  <div class="workspace">
+  <div id="home">
+    <section id="circlesPanel">
+      <div class="overview">
+        <div class="overviewTop">
+          <h2>My circles</h2>
+          <div class="walletActions"><button id="existing">Open a circle</button><button id="newCircle" class="primary">＋ Create circle</button></div>
+        </div>
+        <div class="metrics">
+          <div><b id="total">0</b>Saved circles</div>
+          <div><b id="attention">0</b>Need action</div>
+          <div><b id="finished">0</b>Completed</div>
+        </div>
+      </div>
+      <div id="removed" hidden role="status">Circle removed from this browser. <button id="undoDelete">Undo</button></div>
+      <div class="toolbar" id="listTools"><span id="checked" role="status">Checking Sepolia…</span><button id="refreshList">↻ Refresh</button></div>
+      <div id="saved"></div>
+      <div id="emptyList" hidden>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#petal" fill="#a89aff"/><use href="#petal" transform="rotate(90 24 24)" fill="#8ef3d6"/><use href="#petal" transform="rotate(180 24 24)" fill="#7864ff"/><use href="#petal" transform="rotate(270 24 24)" fill="#dcd4ff"/></svg>
+        <h3>Start your first circle</h3>
+        <p>Create a group or open one with a shared contract address. Your payout turn and contributions will appear here.</p>
+      </div>
+    </section>
+    <section id="openPanel" hidden><h2>Open a circle</h2><p>Use the contract address from your group. Your wallet must already be on the member list.</p><label for="contract">Sepolia contract address</label><input id="contract" placeholder="0x…" spellcheck="false"><button id="open" class="primary">Open circle →</button></section>
+    <section id="createPanel" hidden><h2>Create a circle</h2>
+      <label for="circleName">Circle name (optional)</label>
+      <input id="circleName" maxlength="32" placeholder="Weekend Crew" aria-describedby="nameHint" autocomplete="off">
+      <p id="nameHint">Up to 32 characters. The name is public and permanent on Sepolia. Leave out personal details.</p>
+      <p>Enter the other members in any order. The contract shuffles everyone once, including you. Check the schedule before contributing. Each member gets one turn.</p><label for="others">Other wallet addresses</label><textarea id="others" rows="3" spellcheck="false" placeholder="One public address per line"></textarea><label for="amount">Test ETH per person per round</label><input id="amount" value="0.001" inputmode="decimal"><p>Addresses and payments are public. Verify each address before deployment.</p><button id="create" class="primary">Review and deploy →</button></section>
+    <section id="walletPanel" hidden>
+      <div class="toolbar"><h2>Your wallet</h2><button id="refresh">↻ Refresh balance</button></div>
+      <div class="walletBalance">
+        <small>AVAILABLE BALANCE</small>
+        <div id="balance" aria-live="polite">Loading…</div>
+        <span>Ethereum Sepolia · Chain ID 11155111</span>
+      </div>
+      <h3>Connected address</h3>
+      <p id="address"></p>
+      <div class="walletActions"><button id="copy">Copy address</button><a id="walletHistory" target="_blank" rel="noopener noreferrer">View transactions on Etherscan ↗</a></div>
+      <h3>Need Sepolia ETH?</h3><p>Use this public address at the faucet. Keep extra test ETH for network fees, then refresh your balance.</p>
+      <a href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia" target="_blank" rel="noopener noreferrer">Open test ETH faucet ↗</a>
+    </section>
+  </div>
+  <div id="circle" hidden>
+    <div class="toolbar"><button id="back">← My circles</button><button id="refreshCircle">↻ Refresh circle</button></div>
+    <h2 id="circleTitle" dir="auto"></h2>
+    <div id="details"></div>
+    <details id="contractInfo">
+      <summary>Contract details <code id="shortContract"></code></summary>
+      <div class="contractBody">
+        <small>SEPOLIA CONTRACT ADDRESS</small>
+        <code id="fullContract"></code>
+        <div class="walletActions">
+          <button id="invite">Copy contract address</button>
+          <a id="eventsLink" target="_blank" rel="noopener noreferrer">View events on Etherscan ↗</a>
+        </div>
+      </div>
+    </details>
+    <button class="danger" id="deleteCircle">Delete circle</button>
+  </div>
+  </div>
+</div>
+</main>
+<script src="/ethers.js"></script><script src="/artifact.js"></script><script src="/app.js"></script>
+</body></html>
+
+
+
+

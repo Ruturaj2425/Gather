@@ -1,0 +1,3 @@
+# Preserve source bytes used in the deployed bytecode metadata.
+contracts/*.sol -text
+contracts/*.sol.txt -text

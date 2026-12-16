@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Circle {
+    address payable[] public members;
+    mapping(address => bool) public member;
+    mapping(address => uint256) public lastPaid;
+    uint256 public amount;
+    uint256 public round = 1;
+    uint256 public deadline;
+    uint256 public count;
+    bool public cancelled;
+
+    event Contribution(uint256 indexed roundId, address indexed sender);
+    event Payout(uint256 indexed roundId, address indexed recipient, uint256 value);
+    event Refund(uint256 indexed roundId, address indexed sender);
+
+    constructor(address payable[] memory group, uint256 installment) {
+        require(block.chainid == 11155111 || block.chainid == 31337, "Test networks only");
+        require(group.length <= 32 && group.length >= 2 && installment > 0, "Invalid terms");
+        for (uint256 i; i < group.length; ++i) {
+            address payable who = group[i];
+            require(who != address(0) && !member[who], "Invalid member");
+            member[who] = true;
+            members.push(who);
+        }
+        amount = installment;
+        deadline = block.timestamp + 30 days;
+    }
+
+    function roster() external view returns (address payable[] memory) { return members; }
+
+    function contribute() external payable {
+        uint256 id = round;
+        require(!cancelled && id <= members.length && block.timestamp < deadline, "Closed");
+        require(member[msg.sender] && lastPaid[msg.sender] != id, "Ineligible");
+        require(msg.value == amount, "Wrong amount");
+        lastPaid[msg.sender] = id;
+        emit Contribution(id, msg.sender);
+        ++count;
+    }
+
+    // Anyone can trigger settlement. The recipient is fixed at deployment.
+    function settle() external {
+        require(!cancelled && count == members.length, "Incomplete");
+        require(block.timestamp >= deadline, "Too early");
+        uint256 id = round++;
+        address payable recipient = members[id - 1];
+        uint256 pot = count * amount;
+        count = 0;
+        deadline = block.timestamp + 30 days;
+        emit Payout(id, recipient, pot);
+        (bool ok,) = recipient.call{value: pot}("");
+        require(ok, "Transfer failed");
+    }
+
+    function refund() external {
+        require(block.timestamp >= deadline && round <= members.length, "Unavailable");
+        require(count < members.length && lastPaid[msg.sender] == round, "No refund");
+        cancelled = true;
+        lastPaid[msg.sender] = 0;
+        --count;
+        emit Refund(round, msg.sender);
+        (bool ok,) = payable(msg.sender).call{value: amount}("");
+        require(ok, "Refund failed");
+    }
+}
+
