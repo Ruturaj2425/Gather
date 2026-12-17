@@ -78,9 +78,25 @@ wallet?.on?.('accountsChanged',()=>{ if(me) logout() })
 wallet?.on?.('chainChanged',()=>{ if(me) logout() })
 wallet?.on?.('disconnect',logout)
 async function check(){
-  if(await wallet.request({method:'eth_chainId'})!==chain) throw Error('Select Ethereum Sepolia in your wallet.')
-  const [address]=await wallet.request({method:'eth_accounts'})
+  const currentChain=await walletRequest({method:'eth_chainId'})
+  if(currentChain!==chain) throw Error('Select Ethereum Sepolia in your wallet.')
+  const [address]=await walletRequest({method:'eth_accounts'})
   if(!address || ethers.getAddress(address)!==me) throw Error('Account changed. Sign in again.')
+}
+async function walletRequest(payload, attempts=3){
+  let last
+  for(let i=0;i<attempts;i++){
+    try { return await wallet.request(payload) }
+    catch(error){
+      last=error
+      const code=String(error?.code||'')
+      const message=String(error?.message||'').toLowerCase()
+      const retryable=code==='-32000'||code==='-32603'||message.includes('coalesce')||message.includes('already processing')
+      if(!retryable || i===attempts-1) throw error
+      await new Promise(resolve=>setTimeout(resolve,500*(i+1)))
+    }
+  }
+  throw last
 }
 async function login(){
   if(!wallet){
@@ -90,18 +106,20 @@ async function login(){
     return
   }
   status('Choose your account in the wallet window.')
-  await wallet.request({method:'eth_requestAccounts'})
-  if(await wallet.request({method:'eth_chainId'})!==chain){
+  await walletRequest({method:'eth_requestAccounts'})
+  if(await walletRequest({method:'eth_chainId'})!==chain){
     status('Approve the switch to the Sepolia test network.')
-    await wallet.request({method:'wallet_switchEthereumChain',params:[{chainId:chain}]})
+    await walletRequest({method:'wallet_switchEthereumChain',params:[{chainId:chain}]})
+    await new Promise(resolve=>setTimeout(resolve,700))
   }
-  provider=new ethers.BrowserProvider(wallet,11155111,{cacheTimeout:-1})
+  provider=new ethers.BrowserProvider(wallet,'any',{cacheTimeout:-1})
   signer=await provider.getSigner()
   const address=await signer.getAddress()
   const message=[location.host+' requests a Gather sign-in',address,'Sign in only. No transaction or spending approval.',
     'Origin: '+location.origin,'Chain ID: 11155111','Nonce: '+crypto.randomUUID(),'Issued: '+new Date().toISOString()].join('\n')
   status('Confirm the sign-in message in your wallet.')
-  if(ethers.verifyMessage(message,await signer.signMessage(message))!==address) throw Error('Signature mismatch.')
+  const signature=await signer.signMessage(message)
+  if(ethers.verifyMessage(message,signature)!==address) throw Error('Signature mismatch.')
   me=address
   try { await check() } catch(e){ me=null; throw e }
   $('account').before($('status'))
