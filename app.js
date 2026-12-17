@@ -1,6 +1,8 @@
 ﻿'use strict'
 const $ = id => document.getElementById(id)
-const wallet = window.ethereum
+let wallet = window.ethereum
+const mobile = /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent || '')
+const hostedUrl = 'https://gather-sepolia.vercel.app'
 const chain = '0xaa36a7'
 const explorer = 'https://sepolia.etherscan.io/'
 const eth = ethers.formatEther
@@ -37,8 +39,9 @@ $('guideTab').onclick=()=>welcomeTab(true)
 $('signinTab').onclick=$('start').onclick=()=>welcomeTab(false)
 $('retry').onclick=()=>location.reload()
 if(!wallet){
-  $('login').textContent='Show wallet setup'
-  $('hint').textContent='No Ethereum wallet detected in this browser.'
+  $('login').textContent=mobile?'Open wallet to connect':'Show wallet setup'
+  $('hint').textContent=mobile?'Open Gather inside your wallet app, then tap Connect wallet.':'No Ethereum wallet detected in this browser.'
+  $('mobileWallet').hidden=!mobile
 }
 function bind(id,action){
   $(id).onclick=async()=>{
@@ -82,7 +85,7 @@ async function check(){
 async function login(){
   if(!wallet){
     $('help').open=true
-    status('')
+    status(mobile?'Open Gather in your wallet app, then return here.':'No wallet extension detected in this browser.')
     $('help').scrollIntoView({block:'nearest'})
     return
   }
@@ -478,6 +481,13 @@ async function render(background=false){
 }
 async function copy(value){ await navigator.clipboard.writeText(value); status('Address copied.') }
 bind('login',login)
+bind('mobileWallet',()=>{
+  const ua=globalThis.navigator?.userAgent || ''
+  const inMetaMask=/MetaMaskMobile/i.test(ua)
+  if(inMetaMask) return login()
+  // MetaMask's dapp deep link opens the hosted site in its mobile in-app browser.
+  location.href='https://metamask.app.link/dapp/'+hostedUrl.replace(/^https?:\/\//,'')
+})
 bind('settingsLogin',async()=>{
   $('settings').close()
   welcomeTab(false)

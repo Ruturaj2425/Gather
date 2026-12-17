@@ -29,6 +29,7 @@ button:disabled{opacity:.6;cursor:progress}
 button.primary{background:#6451df;color:white;border:none;padding:15px 22px}
 button.primary:hover{background:#5441bf}
 .access .primary{width:100%}
+#mobileWallet{width:100%;margin-top:9px;border-color:#62d9c0;color:#a5f4de}
 nav{display:flex;gap:4px;background:#0b1020;padding:5px;border-radius:14px;margin-bottom:36px}
 nav button{background:none;border:0;flex:1;color:var(--muted);font-size:15px;padding:10px 4px}
 nav [aria-pressed=true]{background:var(--panel);color:var(--blue);box-shadow:0 2px 6px #19254b12}
