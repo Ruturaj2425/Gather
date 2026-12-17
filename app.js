@@ -55,9 +55,12 @@ function bind(id,action){
         4001:'Request cancelled. Try again when ready.',
         ACTION_REJECTED:'Request cancelled. Try again when ready.',
         '-32002':'Open your wallet to finish the pending request.',
-        4902:'Enable test networks and select Sepolia in your wallet, then try again.'
+        4902:'Enable test networks and select Sepolia in your wallet, then try again.',
+        '-32603':'MetaMask is still processing another request. Close any pending wallet prompt, wait a moment, then tap Connect once.',
+        '-32000':'MetaMask is still processing another request. Close any pending wallet prompt, wait a moment, then tap Connect once.'
       }
-      status(hints[e.code] || e.reason || e.shortMessage || e.message)
+      const raw=String(e.reason || e.shortMessage || e.message || '')
+      status(hints[e.code] || (/coalesce|already processing/i.test(raw)?'MetaMask is still processing another request. Close any pending wallet prompt, wait a moment, then tap Connect once.':raw))
     }
     finally {
       busy=false
@@ -98,6 +101,10 @@ async function walletRequest(payload, attempts=3){
   }
   throw last
 }
+async function connectedAccounts(){
+  const accounts=await walletRequest({method:'eth_accounts'})
+  return Array.isArray(accounts)?accounts:[]
+}
 async function login(){
   if(!wallet){
     $('help').open=true
@@ -105,13 +112,19 @@ async function login(){
     $('help').scrollIntoView({block:'nearest'})
     return
   }
-  status('Choose your account in the wallet window.')
-  await walletRequest({method:'eth_requestAccounts'})
+  status('Checking your MetaMask account…')
+  let accounts=await connectedAccounts()
+  if(!accounts.length){
+    status('Choose your account in the wallet window.')
+    accounts=await walletRequest({method:'eth_requestAccounts'})
+  }
   if(await walletRequest({method:'eth_chainId'})!==chain){
     status('Approve the switch to the Sepolia test network.')
     await walletRequest({method:'wallet_switchEthereumChain',params:[{chainId:chain}]})
-    await new Promise(resolve=>setTimeout(resolve,700))
+    await new Promise(resolve=>setTimeout(resolve,1500))
   }
+  accounts=await connectedAccounts()
+  if(!accounts.length) throw Error('MetaMask did not expose an account. Reopen Gather inside MetaMask and try again.')
   provider=new ethers.BrowserProvider(wallet,'any',{cacheTimeout:-1})
   signer=await provider.getSigner()
   const address=await signer.getAddress()
