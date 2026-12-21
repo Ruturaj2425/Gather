@@ -24,6 +24,7 @@ async function run(){
  await assert.rejects(pay(0,1n),/Wrong amount/)
  for(let i=0;i<4;i++){
   await pay(0)
+  assert.deepEqual(Array.from(await c.paymentFlags()),order.map(a=>a===input[0]))
   await assert.rejects(pay(0),/Ineligible/)
   for(let j=1;j<3;j++) await pay(j)
   assert.equal(await c.round(),BigInt(i+1))
@@ -33,6 +34,7 @@ async function run(){
   assert.equal(await balance()-before+(order[i]===users[3].address?amount+receipt.fee:0n),4n*amount)
   assert.equal(await c.round(),BigInt(i+2))
   assert.equal(await c.count(),0n)
+  assert.deepEqual(Array.from(await c.paymentFlags()),order.map(()=>false))
   assert.equal(await c.deadline(),0n)
   await assert.rejects(pay(0),/Closed/)
   await assert.rejects(c.refund(),/Unavailable/)

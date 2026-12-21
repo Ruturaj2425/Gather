@@ -3,7 +3,7 @@ const solc = require('solc')
 const input = {
   language: 'Solidity',
   sources: {Circle: {}},
-  settings: {outputSelection: {'*': {'*': ['abi','evm.bytecode','evm.deployedBytecode']}}}
+  settings: {evmVersion:'cancun',outputSelection: {'*': {'*': ['abi','evm.bytecode','evm.deployedBytecode']}}}
 }
 function compile(filename){
   input.sources.Circle.content=fs.readFileSync(filename,'utf8')

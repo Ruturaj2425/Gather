@@ -1,6 +1,12 @@
 if(process.platform==='win32') process.env.APPDATA=require('path').join(__dirname,'cache')
-const {ethers}=require('ethers'), solc=require('solc'), fs=require('fs')
-const rpc=require('hardhat').network.provider
+const {ethers}=require('ethers')
+const network=import('hardhat/hre')
+  .then(({createHardhatRuntimeEnvironment})=>createHardhatRuntimeEnvironment(require('./hardhat.config')))
+  .then(hre=>hre.network.connect('test'))
+const rpc={
+  async request(payload){return (await network).provider.request(payload)},
+  send(method,params=[]){return this.request({method,params})}
+}
 const provider=new ethers.BrowserProvider(rpc,undefined,{cacheTimeout:-1})
 const artifact=require('./compile')
 const amount=ethers.parseEther('0.1')
@@ -15,6 +21,6 @@ async function advance(c){
  await rpc.send('evm_setNextBlockTimestamp',[Number(await c.deadline())])
  await rpc.send('evm_mine')
 }
-module.exports={deploy,advance,amount,provider}
+module.exports={deploy,advance,amount,provider,rpc}
 
 

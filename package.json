@@ -4,7 +4,8 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "node build.js && node test.js && node wallet.test.js",
+    "test": "node build.js && node site.test.js && node test.js && node wallet.test.js",
+    "monitor": "node monitor.js",
     "start": "node build.js && node server.js",
     "build": "node build.js"
   },
@@ -12,8 +13,14 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "ethers": "^6.17.0",
-    "hardhat": "^2.26.3",
-    "solc": "^0.8.28"
+    "ethers": "6.18.0"
+  },
+  "overrides": {
+    "tmp": "0.2.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "hardhat": "3.25.0",
+    "solc": "0.8.39"
   }
 }

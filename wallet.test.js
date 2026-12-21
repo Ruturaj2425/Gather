@@ -5,12 +5,12 @@ const assert=require('node:assert/strict')
 const ethers=require('ethers')
 const fs=require('node:fs')
 const vm=require('node:vm')
-const rpc=require('hardhat').network.provider
+const {rpc}=require('./chain')
 const storage=new Map()
 async function session(index){
   const address=(await provider.getSigner(index)).address
   const elements={}
-  const el=id=>elements[id]??={showModal(){this.open=true},close(){this.open=false},append(){},before(){},insertBefore(){},setAttribute(k,v){this[k]=v},value:''}
+  const el=id=>elements[id]??={style:{setProperty(k,v){this[k]=v}},showModal(){this.open=true},close(){this.open=false},append(){},before(){},insertBefore(){},setAttribute(k,v){this[k]=v},value:''}
   const wallet={
     request: async ({method,params=[]})=>{
       if(['eth_accounts','eth_requestAccounts'].includes(method)) return [address]
@@ -21,7 +21,7 @@ async function session(index){
   const context={window:{ethereum:wallet},ethers,crypto,location:{host:'localhost',origin:'http://localhost'},
     document:{getElementById:el,querySelectorAll:()=>[],createElement:()=>({append(){}})},
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},confirm:()=>true}
-  const script=fs.readFileSync('dist/app.js','utf8').replace(/\}\)\(\);$/, 'Object.assign(globalThis,{create,openCircle,render,syncCircle,cardState,roundBoard})})();')
+  const script=fs.readFileSync('dist/app.js','utf8').replace(/\}\)\(\);$/, 'Object.assign(globalThis,{create,openCircle,render,syncCircle,cardState,roundBoard,walletRequest,walletError,verifiedCircle,saved})})();')
   vm.runInNewContext(fs.readFileSync('dist/artifact.js','utf8')+';\n'+script,context)
   assert.equal(el('startupWarning').hidden,true)
   await el('guideTab').onclick()
@@ -55,6 +55,32 @@ async function session(index){
 }
 async function run(){
   const a=await session(0), b=await session(1), outsider=await session(2)
+  const originalRequest=a.context.window.ethereum.request
+  let attempts=0
+  a.context.window.ethereum.request=async()=>{attempts++;throw Object.assign(Error('Request failed'),{code:-32603})}
+  for(const method of ['eth_requestAccounts','wallet_switchEthereumChain','personal_sign']){
+    await assert.rejects(a.context.walletRequest({method}),/Request failed/)
+  }
+  assert.equal(attempts,3)
+  assert.match(a.context.walletError({info:{error:{code:4001}}}),/cancelled/)
+  assert.match(a.context.walletError({code:-32002}),/already open/)
+  a.context.window.ethereum.request=originalRequest
+  a.el('others').value=b.address
+  for(const value of ['-1','0','1e3','0.0000000000000000001','9'.repeat(100)]){
+    a.el('amount').value=value
+    await assert.rejects(a.context.create(),/amount/)
+  }
+  a.el('circleName').value='invalid\u202ename'
+  await assert.rejects(a.context.create(),/name/)
+  const oldBuild=require('./contracts/previous-runtimes.json')
+  for(const [version,code] of Object.entries(oldBuild)){
+    const target=ethers.Wallet.createRandom().address
+    await rpc.send('hardhat_setCode',[target,code])
+    const oldCircle=await a.context.verifiedCircle(target)
+    assert.equal(oldCircle.interface.hasFunction('paymentFlags'),false)
+    assert.equal(oldCircle.interface.hasFunction('settle'),version==='legacy')
+  }
+  console.log('PASS: five pinned runtimes, input limits and single wallet prompts')
   a.el('circleName').value='  Weekend Crew  '
   const board=a.context.roundBoard({mode:'Manual start',schedule:'Shuffled at creation',
     id:2n,group:[a.address,b.address,outsider.address],mine:0,amount:10000000n,count:2n,
@@ -129,7 +155,7 @@ async function run(){
   await a.context.syncCircle()
   assert.match(a.el('details').innerHTML,/Round 1 complete/)
   assert.equal(a.el('details')['data-motion'],'paid')
-  assert.equal(a.el('details').style,'--from-progress:50%')
+  assert.equal(a.el('details').style['--from-progress'],'50%')
   const previousHtml=a.el('details').innerHTML
   await a.context.syncCircle()
   assert.equal(a.el('details').innerHTML,previousHtml)
@@ -138,7 +164,7 @@ async function run(){
   await a.el('send').onclick()
   await b.context.syncCircle()
   assert.equal(b.el('details')['data-motion'],'start')
-  assert.equal(b.el('details').style,'--from-progress:0%')
+  assert.equal(b.el('details').style['--from-progress'],'0%')
   assert.match(a.el('details').innerHTML,/Round 2 of 2/)
   assert.match(b.el('details').innerHTML,/Round 2 of 2/)
   const summary=()=>b.el('details').innerHTML.split('<h2>Payout schedule')[0]

@@ -26,6 +26,19 @@ Open dashboards check for changes every 12 seconds while visible. Original contr
 Wallet signatures establish a local session. Contract checks enforce payment permissions. Addresses, balances and transactions are public. Saved circle addresses are indexed by wallet in browser storage. Clearing browser data removes shortcuts only. Recover access using the contract address. No automation submits transactions. Past payouts cannot be clawed back if someone stops participating. A contract recipient rejecting ETH could block settlement. Use ordinary test wallets only.
 
 ## Verification
+Use Node 22.13 or newer in the 22 series. A clean checkout can run `npm ci --ignore-scripts`, then `npm test` and `npm audit`. The regression workflow runs on pushes and pull requests. Keep the lockfile and overrides together. The tmp and zod overrides pin patched versions for the build and test tools.
+
+The browser fetches a single paymentFlags array on new deployments. Existing deployments retain their own code and use lastPaid lookups. The compiled runtime data in contracts/previous-runtimes.json comes from the original public build at revision 29045c4. Preserve that file. Before changing compiler versions or Solidity again, archive the current ABI and runtime too, add the new compatibility entry and retest old circles.
+
+## Monitoring and recovery
+
+Run `npm run monitor` to check production. The hourly GitHub Actions health workflow requests only the public homepage and four static assets. It checks availability, build markers and response headers. Check the Actions tab and enable failure notifications for the repository. These probes never sign a message, send a payment or collect wallet addresses. For a release comparison, run `node monitor.js https://gather-sepolia.vercel.app --exact` from the exact release build.
+
+If a health check fails, check the failing file, Vercel deployment status and the last known working URL. Retest from another network before rolling back. For UI failures, roll back the project in Vercel Deployments to a verified compatible release. Preserve the failing revision for reproduction. Recheck the public site and open an existing circle. The release before the paymentFlags change cannot open newer circles. For those, redeploy the last working build with paymentFlags support. Never redeploy a circle to recover a website.
+
+Store each circle's public address separately. To recover after clearing browser data, sign in with the same member wallet, choose Open circle and paste its original address. A website rollback cannot undo blockchain transactions. For a pending transaction, check its receipt before deciding whether another action is needed.
+
+## Test scope
 npm test runs Solidity behavior tests and a wallet integration test against isolated Hardhat instances. The latter simulates the Sepolia chain ID and injected wallet calls without connecting to a public RPC. No public deployment or faucet transfer is included.
 
 - Network information https://ethereum.org/en/developers/docs/networks/

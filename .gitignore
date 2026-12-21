@@ -3,5 +3,10 @@ cache/
 artifacts/
 *.log
 .env
+.env.*
+!.env.example
+.vercel/
+Submission/
+*.zip
 
 dist/

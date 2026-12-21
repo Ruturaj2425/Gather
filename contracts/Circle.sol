@@ -41,6 +41,13 @@ contract Circle {
     }
 
     function roster() external view returns (address payable[] memory) { return members; }
+    // At most 32 entries. Fetch the payment flags in one read at a pinned block.
+    function paymentFlags() external view returns (bool[] memory paid) {
+        paid = new bool[](members.length);
+        for (uint256 i; i < members.length; ++i) {
+            paid[i] = lastPaid[members[i]] == round;
+        }
+    }
     function shuffledRotation() external pure returns (bool) { return true; }
 
     function startNextRound(uint256 expectedRound) external {

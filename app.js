@@ -11,7 +11,12 @@ let provider, signer, me, circle, busy=false
 // Keep the existing storage namespace so returning members retain their circles.
 const key = ()=>'orbit.sepolia.'+me
 function saved(){
-  try { return JSON.parse(localStorage.getItem(key()) || '[]').filter(ethers.isAddress) }
+  try {
+    const list=JSON.parse(localStorage.getItem(key()) || '[]')
+    if(!Array.isArray(list)) return []
+    return [...new Set(list.filter(a=>typeof a==='string' && /^0x[0-9a-fA-F]{40}$/.test(a) &&
+      ethers.isAddress(a) && a!==ethers.ZeroAddress).map(a=>ethers.getAddress(a)))]
+  }
   catch { return [] }
 }
 function status(text){
@@ -43,6 +48,25 @@ if(!wallet){
   $('hint').textContent=mobile?'Open Gather inside your wallet app, then tap Connect wallet.':'No Ethereum wallet detected in this browser.'
   $('mobileWallet').hidden=!mobile
 }
+function walletError(e){
+  const code=String(e?.info?.error?.code ?? e?.error?.code ?? e?.code ?? '')
+  const hints={
+    4001:'Request cancelled. Try again when ready.',
+    ACTION_REJECTED:'Request cancelled. Try again when ready.',
+    '-32002':'A request is already open. Finish it in MetaMask before trying again.',
+    4100:'Wallet access was denied. Reconnect this site in MetaMask.',
+    4900:'Wallet disconnected. Reopen Gather in MetaMask and reconnect.',
+    4901:'Sepolia is disconnected. Check the network in MetaMask.',
+    4902:'Enable test networks and select Sepolia in your wallet, then try again.',
+    INSUFFICIENT_FUNDS:'Insufficient Sepolia ETH for the transaction and network fee.'
+  }
+  if(hints[code]) return hints[code]
+  const message=String(e?.reason || e?.shortMessage || e?.message || '')
+  if(/already processing/i.test(message)) return hints['-32002']
+  if(/coalesce/i.test(message) || ['-32603','-32000'].includes(code))
+    return 'MetaMask could not complete the request. Check pending approvals and Sepolia, then refresh before retrying.'
+  return message.slice(0,220) || 'Unable to complete this action. Refresh and try again.'
+}
 function bind(id,action){
   $(id).onclick=async()=>{
     if(busy) return
@@ -51,16 +75,7 @@ function bind(id,action){
     document.querySelectorAll('button').forEach(b=>b.disabled=true)
     try { await action() }
     catch(e){
-      const hints={
-        4001:'Request cancelled. Try again when ready.',
-        ACTION_REJECTED:'Request cancelled. Try again when ready.',
-        '-32002':'Open your wallet to finish the pending request.',
-        4902:'Enable test networks and select Sepolia in your wallet, then try again.',
-        '-32603':'MetaMask is still processing another request. Close any pending wallet prompt, wait a moment, then tap Connect once.',
-        '-32000':'MetaMask is still processing another request. Close any pending wallet prompt, wait a moment, then tap Connect once.'
-      }
-      const raw=String(e.reason || e.shortMessage || e.message || '')
-      status(hints[e.code] || (/coalesce|already processing/i.test(raw)?'MetaMask is still processing another request. Close any pending wallet prompt, wait a moment, then tap Connect once.':raw))
+      status(walletError(e))
     }
     finally {
       busy=false
@@ -77,9 +92,21 @@ function showSettings(){
 $('publicSettings').onclick=$('settingsTab').onclick=showSettings
 $('closeSettings').onclick=()=>$('settings').close()
 function logout(){ location.reload() }
-wallet?.on?.('accountsChanged',()=>{ if(me) logout() })
-wallet?.on?.('chainChanged',()=>{ if(me) logout() })
-wallet?.on?.('disconnect',logout)
+const observedWallets=new WeakSet()
+function detectWallet(){
+  if(!wallet) wallet=window.ethereum
+  if(!wallet || observedWallets.has(wallet)) return
+  observedWallets.add(wallet)
+  wallet.on?.('accountsChanged',()=>{ if(me) logout() })
+  wallet.on?.('chainChanged',()=>{ if(me) logout() })
+  wallet.on?.('disconnect',()=>{ if(me) logout() })
+  $('login').textContent='Connect wallet →'
+  $('mobileWallet').hidden=true
+  $('hint').textContent='Gather will ask to switch to Sepolia if needed.'
+}
+detectWallet()
+window.addEventListener?.('ethereum#initialized',detectWallet)
+window.addEventListener?.('pageshow',detectWallet)
 async function check(){
   const currentChain=await walletRequest({method:'eth_chainId'})
   if(currentChain!==chain) throw Error('Select Ethereum Sepolia in your wallet.')
@@ -87,6 +114,8 @@ async function check(){
   if(!address || ethers.getAddress(address)!==me) throw Error('Account changed. Sign in again.')
 }
 async function walletRequest(payload, attempts=3){
+  // Only retry passive reads. Never silently repeat a wallet prompt.
+  if(!['eth_accounts','eth_chainId'].includes(payload.method)) attempts=1
   let last
   for(let i=0;i<attempts;i++){
     try { return await wallet.request(payload) }
@@ -106,6 +135,7 @@ async function connectedAccounts(){
   return Array.isArray(accounts)?accounts:[]
 }
 async function login(){
+  detectWallet()
   if(!wallet){
     $('help').open=true
     status(mobile?'Open Gather in your wallet app, then return here.':'No wallet extension detected in this browser.')
@@ -131,7 +161,7 @@ async function login(){
   const message=[location.host+' requests a Gather sign-in',address,'Sign in only. No transaction or spending approval.',
     'Origin: '+location.origin,'Chain ID: 11155111','Nonce: '+crypto.randomUUID(),'Issued: '+new Date().toISOString()].join('\n')
   status('Confirm the sign-in message in your wallet.')
-  const signature=await signer.signMessage(message)
+  const signature=await walletRequest({method:'personal_sign',params:[ethers.hexlify(ethers.toUtf8Bytes(message)),address]})
   if(ethers.verifyMessage(message,signature)!==address) throw Error('Signature mismatch.')
   me=address
   try { await check() } catch(e){ me=null; throw e }
@@ -188,6 +218,16 @@ bind('undoDelete',()=>{
 })
 let listRevision=0, visibleCards=[]
 const terms=new Map()
+async function circleTerms(c,at){
+  const cached=terms.get(c.target)
+  if(cached) return cached
+  const [group,amount]=await Promise.all([c.roster(at),c.amount(at)])
+  const turn=group.indexOf(me)+1
+  if(!turn) throw Error('Membership unavailable')
+  const entry={c,group,size:group.length,turn,amount}
+  terms.set(c.target,entry)
+  return entry
+}
 function home(load=true){
   const batch=++listRevision
   circle=null
@@ -245,14 +285,7 @@ function home(load=true){
 }
 async function cardState(address,block){
   const at={blockTag:block.number}
-  if(!terms.has(address)){
-    const c=await verifiedCircle(address)
-    const [group,amount]=await Promise.all([c.roster(at),c.amount(at)])
-    const turn=group.indexOf(me)+1
-    if(!turn) throw Error('Membership unavailable')
-    terms.set(address,{c,size:group.length,turn,amount})
-  }
-  const {c,size,turn,amount}=terms.get(address)
+  const {c,size,turn,amount}=await circleTerms(terms.get(address)?.c || await verifiedCircle(address),at)
   const [id,count,deadline,last]=await Promise.all([c.round(at),c.count(at),c.deadline(at),c.lastPaid(me,at)])
   const done=id>BigInt(size)
   const waiting=!done && deadline===0n
@@ -270,23 +303,28 @@ async function cardState(address,block){
     expired?'Ready to settle':(full?'Release after ':'Due ')+date
   const turnLabel=turn<Number(id)?'Payout received':turn===Number(id)&&!failed?'Your turn next':'Your turn · '+turn
   const html=`<div class="cardLine"><b>Round ${round} of ${size}</b><span class="pill ${attention?'due':''}">${badge}</span></div>
-    <div class="meter"><div style="width:${100*progress/size}%"></div></div>
+    <div class="meter"><div></div></div>
     <div class="cardLine"><span>${progress}/${size} ${failed?'refunds left':'paid'}</span><span>${note}</span></div>
     <div class="cardFacts"><div>Pot per round<b>${eth(amount*BigInt(size))} test ETH</b></div>
     <div>${size} members<b>${failed&&turn>=Number(id)?'No payout':turnLabel}</b></div></div>`
-  return {html,done,attention}
+  return {html,done,attention,percent:100*progress/size}
 }
 async function updateCards(cards,batch){
   let needed=0,finished=0,errors=0
   try {
     const block=await provider.getBlock('latest')
-    for(const card of cards){
+    let next=0
+    async function worker(){
+    while(next<cards.length){
+      const card=cards[next++]
       if(batch!==listRevision) return
       try {
         const state=await cardState(card.address,block)
         if(batch!==listRevision) return
         if(card.html!==state.html){
           card.info.innerHTML=state.html
+          const bar=card.info.querySelector?.('.meter div')
+          if(bar) bar.style.width=state.percent+'%'
           card.html=state.html
         }
         needed+=Number(state.attention)
@@ -298,6 +336,8 @@ async function updateCards(cards,batch){
         card.info.textContent='Round details unavailable. Refresh or open the circle to retry.'
       }
     }
+    }
+    await Promise.all(Array.from({length:Math.min(cards.length,3)},worker))
     if(batch!==listRevision) return
     $('attention').textContent=needed+(errors?'+':'')
     $('finished').textContent=finished+(errors?'+':'')
@@ -331,11 +371,15 @@ async function create(){
   const name=$('circleName').value.trim()
   if(name.length>32 || /[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/u.test(name))
     throw Error('Choose a name up to 32 characters without formatting controls.')
+  if($('others').value.length>2048) throw Error('Use at most 31 other addresses.')
   const group=[me,...$('others').value.trim().split(/[\s,]+/).filter(Boolean).map(addressOf)]
   if(group.length<2 || group.length>32 || new Set(group).size!==group.length)
     throw Error('Use 2–32 distinct members including yourself.')
-  const amount=ethers.parseEther($('amount').value.trim())
-  if(amount<=0n) throw Error('Enter a positive amount.')
+  const input=$('amount').value.trim()
+  if(!/^(?:\d{1,59}(?:\.\d{0,18})?|\.\d{1,18})$/.test(input))
+    throw Error('Enter a decimal amount with up to 18 decimal places.')
+  const amount=ethers.parseEther(input)
+  if(amount<=0n || amount>ethers.MaxUint256/BigInt(group.length)) throw Error('Enter a positive amount within the contract limit.')
   const review=name?'Public, permanent circle name: '+name+'\n\n':''
   if(!confirm(review+'Deploy on Sepolia? Each member pays '+eth(amount)+' test ETH per round. The contract shuffles everyone once before contributions begin. Review the members below in input order:\n'+group.join('\n'))) return status('Deployment cancelled.')
   await check()
@@ -348,10 +392,13 @@ async function create(){
 }
 async function verifiedCircle(address){
   const code=(await provider.getCode(address)).toLowerCase()
-  const version=[artifact,artifact.v4,artifact.v3,artifact.v2,artifact.legacy].find(v=>v.runtime.toLowerCase()===code)
-  if(!version)
+  const versions={current:artifact,v4:artifact.v4,v3:artifact.v3,v2:artifact.v2,legacy:artifact.legacy}
+  const key=Object.keys(versions).find(k=>versions[k].runtime===code || artifact.previous[k]===code)
+  if(!key)
     throw Error('This address does not match this version of Gather on Sepolia.')
-  return new ethers.Contract(address,version.abi,signer)
+  const abi=versions[key].abi
+  const old=key==='current' && code===artifact.previous.current
+  return new ethers.Contract(address,old?abi.filter(item=>item.name!=='paymentFlags'):abi,signer)
 }
 async function openCircle(value){
   await check()
@@ -428,7 +475,6 @@ function roundBoard({action,mode,schedule,id,group,mine,amount,count,deadline,pa
     legacy?(full?(expired?'Release the pot to finish this round.':'The pot is still held until the deadline.'):'Release the pot after all payments and the deadline.'):
     (final?'The last payment completes the circle.':manual?'After payout, any member can start round '+(id+1n)+'.':'Round '+(id+1n)+' starts automatically after payout.')
   const buttonLabel=done?'':waiting?'Start round '+id+' →':failed?(paid[mine]?'Claim refund':''):expired?(final?'Release final payout':'Release pot & start round '+(id+1n)):paid[mine]?'':'Pay '+money(amount)
-  const progress=closed?100:Number(count)*100/size
   const metric=(label,value,caption)=>`<div><span>${label}</span><b>${value}</b><span>${caption}</span></div>`
   const hero=`<section class="roundBoard">
     <div class="roundTop">
@@ -436,7 +482,7 @@ function roundBoard({action,mode,schedule,id,group,mine,amount,count,deadline,pa
         <h1>${title}</h1><strong>${lead}</strong><p>${guide}</p>
         ${action?'<button id="send">'+buttonLabel+'</button>':''}
       </div>
-      <div class="dial" style="--progress:${progress}%"><div><b>${closed?'✓':count+' / '+size}</b><span>${closed?'Paid out':failed?'Refunds left':'Members paid'}</span></div></div>
+      <div class="dial"><div><b>${closed?'✓':count+' / '+size}</b><span>${closed?'Paid out':failed?'Refunds left':'Members paid'}</span></div></div>
     </div>
     <div class="roundFacts">
       ${metric(closed?'Pot paid':failed?'Refunds held':'Collected',closed?pot:money(count*amount),closed?'Round '+index:failed?'Available to claim':'of '+pot)}
@@ -470,29 +516,34 @@ async function render(background=false){
   const manual=c.interface.hasFunction('startNextRound')
   const schedule=c.interface.hasFunction('shuffledRotation')?'Shuffled at creation':'Original fixed order'
   const block=await provider.getBlock('latest')
+  if(background && block.hash && snapshot?.contract===c && snapshot.blockHash===block.hash) return
   const at={blockTag:block.number}
   const [id,count,deadline]=await Promise.all([c.round(at),c.count(at),c.deadline(at)])
   const expired=deadline!==0n && BigInt(block.timestamp)>=deadline
   if(snapshot?.contract===c && snapshot.id===id && snapshot.count===count &&
       snapshot.deadline===deadline && snapshot.expired===expired){
+    if(c===circle && request===revision) snapshot.blockHash=block.hash
     if(!background) status('Round is up to date.')
     return
   }
-  const [group,amount]=await Promise.all([c.roster(at),c.amount(at)])
+  const {group,amount}=await circleTerms(c,at)
   const index=Number(id)-1, mine=group.indexOf(me)
   const done=index>=group.length, waiting=manual && !done && deadline===0n
   // A paid-out round needs no contribution queries to show the start control.
-  const paid=done||waiting?[]:await Promise.all(group.map(async a=>await c.lastPaid(a,at)===id))
+  const paid=done||waiting?[]:count===0n?group.map(()=>false):
+    c.interface.hasFunction('paymentFlags')?Array.from(await c.paymentFlags(at)):
+    await Promise.all(group.map(async a=>await c.lastPaid(a,at)===id))
   if(c!==circle || request!==revision || (background && busy)) return
   const full=Number(count)===group.length, failed=!done&&expired&&!full
   const prior=snapshot?.contract===c?snapshot:null
   const motion=!prior?'enter':done||waiting?'paid':prior.id!==id||prior.deadline===0n?'start':'update'
   $('details').setAttribute('data-motion',motion)
-  $('details').setAttribute('style','--from-progress:'+(motion==='start'?0:prior?.progress??0)+'%')
-  snapshot={contract:c,id,count,deadline,expired,done,progress:done||waiting?100:Number(count)*100/group.length}
+  $('details').style.setProperty('--from-progress',(motion==='start'?0:prior?.progress??0)+'%')
+  snapshot={contract:c,blockHash:block.hash,id,count,deadline,expired,done,progress:done||waiting?100:Number(count)*100/group.length}
   const mode=manual?'Manual start':legacy?'Deadline release':'Automatic start'
   const action=done?null:waiting?'startNextRound':failed?(paid[mine]?'refund':null):expired?'settle':paid[mine]?null:'contribute'
   $('details').innerHTML=roundBoard({action,mode,schedule,id,group,mine,amount,count,deadline,paid,done,waiting,failed,expired,manual,legacy})
+  $('details').querySelector?.('.dial')?.style.setProperty('--progress',snapshot.progress+'%')
   $('home').hidden=true
   $('circle').hidden=false
   if(action) bind('send',async()=>{
